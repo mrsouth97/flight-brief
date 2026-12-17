@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b5cff">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("fb-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script>
-<meta name="flight-brief-version" content="7.00">
-<title>Flight Brief V7.00</title>
+<meta name="flight-brief-version" content="7.01">
+<title>Flight Brief V7.01</title>
 <style>
 :root{--bg:#ECEEF0;--card:#ECEEF0;--panel2:#DFE2E6;--text:#101214;--sub:#3A3F46;--muted:#5C6269;--line:#B9BEC5;--blue:#0B6E8C;--blue2:rgba(11,110,140,.10);--onBlue:#FFFFFF;--green:#0A7F2E;--green2:rgba(10,127,46,.10);--amber:#9A6400;--amber2:rgba(154,100,0,.12);--red:#C01A1A;--red2:rgba(192,26,26,.10);--purple:#A0128F;--purple2:rgba(160,18,143,.10);--accent:#101214;--bar:rgba(236,238,240,.97);color-scheme:light}
 :root[data-theme="night"]{--bg:#000000;--card:#000000;--panel2:#0E1012;--text:#F2F3F4;--sub:#C9CCD0;--muted:#8E949B;--line:#3A3F46;--blue:#19D6F0;--blue2:rgba(25,214,240,.12);--onBlue:#000000;--green:#1FE51F;--green2:rgba(31,229,31,.10);--amber:#FFB000;--amber2:rgba(255,176,0,.12);--red:#FF2E2E;--red2:rgba(255,46,46,.12);--purple:#FF4FD8;--purple2:rgba(255,79,216,.12);--accent:#F2F3F4;--bar:rgba(0,0,0,.97);color-scheme:dark}
@@ -4533,10 +4533,10 @@ function fomEventApplicable(w,ev,baseline){
   }
 
   if(role==='EDTO_ERA'){
-    // FOM: TEMPO / PROB deterioration is applicable if below applicable
-    // landing minima. This compact weather module does not own chart minima,
-    // so an adverse temporary group is retained conservatively instead of
-    // being silently discarded.
+    // V7.01 (user 17/12/2026) EDTO Ops Manual Table 5.1 note 2: "Conditional forecast elements need not be considered, except
+    // that a PROB40 or TEMPO condition below the lowest applicable operating minima must be taken into account."
+    // PROB30 (also PROB30 TEMPO) is disregarded; TEMPO / PROB40 count and are checked against the landing minima (minimaCheck).
+    if(/^PROB30/.test(token))return false;
     return deterioration;
   }
 
@@ -5835,7 +5835,8 @@ function renderWX(){
     // show the line FOM Table 8.1.2-6 makes applicable - the one the minima are checked against, visibility green when
     // it passes - and under it a TEMPO / PROB deterioration the table lets planning disregard, its group word green and
     // underlined, nothing else coloured.
-    const altn=['DEST ALT','ENR ALT','TO ALT','DEP'].includes(w.role),plain=w.role!=='DEST';
+    // V7.01: EDTO ALTN too - a disregarded PROB30 goes on the line below, its group word green and underlined.
+    const altn=['DEST ALT','ENR ALT','TO ALT','DEP','EDTO ALT'].includes(w.role),plain=w.role!=='DEST';
     const evs=w.tafWindow?.events||[],base=evs.find(x=>x.label==='PREVAILING')||evs[0];
     const usedEv=altn?(mc.fail?.ev||fomSelectTafEvent(w)):null;
     const selected=compactSelectedTafLine(w,includeWind,usedEv);
@@ -7769,9 +7770,9 @@ function minimaCheck(w){
   const applicable=events.filter(ev=>fomEventApplicable(w,ev,baseline));
   const firstFail=r=>{
     for(const ev of applicable){
-      // EDTO ALT (user decision, V6.38): TEMPO and PROB30/40 are compared with the EDTO minima like the
-      // prevailing forecast (stricter than EDTO Ops Manual Table 5.1 note 2); FM/BECMG as FOM 8.1.2-6.
-      const need=r;
+      // EDTO ALT (V7.01, Table 5.1 note 2): a TEMPO / PROB40 group is checked against the lowest applicable operating
+      // (landing) minima, not the EDTO minima; the prevailing line and FM / BECMG against the EDTO minima.
+      const need=w.role==='EDTO ALT'&&r.landing&&/^(TEMPO|PROB)/.test(tafEventToken(ev))?r.landing:r;
       const vis=visMetersFromState(ev.state),ceil=ceilingFtFromState(ev.state);
       if(vis<need.vis||(need.ceil&&ceil<need.ceil))return {ev,need,vis,ceil};
     }
